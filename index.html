@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Randevum — Türkiye'nin Randevu Platformu</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #080c14;
+    --bg2: #0d1420;
+    --card: rgba(255,255,255,0.04);
+    --card-border: rgba(255,255,255,0.08);
+    --accent: #00e5a0;
+    --accent2: #0099ff;
+    --accent3: #ff6b6b;
+    --text: #f0f4ff;
+    --muted: #8899aa;
+    --radius: 16px;
+    --font-head: 'Syne', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:var(--font-body); min-height:100vh; overflow-x:hidden; }
+
+/* NOISE TEXTURE */
+body::before {
+content:’’; position:fixed; inset:0; pointer-events:none; z-index:0;
+background-image: url(“data:image/svg+xml,%3Csvg viewBox=‘0 0 256 256’ xmlns=‘http://www.w3.org/2000/svg’%3E%3Cfilter id=‘noise’%3E%3CfeTurbulence type=‘fractalNoise’ baseFrequency=‘0.9’ numOctaves=‘4’ stitchTiles=‘stitch’/%3E%3C/filter%3E%3Crect width=‘100%25’ height=‘100%25’ filter=‘url(%23noise)’ opacity=‘0.03’/%3E%3C/svg%3E”);
+opacity: 0.4;
+}
+
+/* GRADIENT ORBS */
+.orb { position:fixed; border-radius:50%; filter:blur(80px); pointer-events:none; z-index:0; }
+.orb1 { width:500px; height:500px; background:radial-gradient(circle, rgba(0,229,160,0.12), transparent 70%); top:-100px; right:-100px; }
+.orb2 { width:400px; height:400px; background:radial-gradient(circle, rgba(0,153,255,0.1), transparent 70%); bottom:20%; left:-100px; }
+
+/* NAVBAR */
+nav {
+position:fixed; top:0; left:0; right:0; z-index:100;
+padding:16px 24px;
+display:flex; align-items:center; justify-content:space-between;
+background:rgba(8,12,20,0.8); backdrop-filter:blur(20px);
+border-bottom:1px solid var(–card-border);
+}
+.logo { font-family:var(–font-head); font-size:22px; font-weight:800; }
+.logo span { color:var(–accent); }
+.nav-actions { display:flex; gap:10px; align-items:center; }
+.btn { padding:9px 20px; border-radius:50px; border:none; cursor:pointer; font-family:var(–font-body); font-size:14px; font-weight:500; transition:all 0.2s; }
+.btn-ghost { background:transparent; color:var(–text); border:1px solid var(–card-border); }
+.btn-ghost:hover { border-color:var(–accent); color:var(–accent); }
+.btn-primary { background:var(–accent); color:#000; font-weight:600; }
+.btn-primary:hover { background:#00ffb3; transform:translateY(-1px); box-shadow:0 8px 25px rgba(0,229,160,0.3); }
+.btn-danger { background:var(–accent3); color:#fff; font-weight:600; }
+.btn-sm { padding:6px 14px; font-size:13px; }
+
+/* PAGES */
+.page { display:none; min-height:100vh; padding-top:70px; position:relative; z-index:1; }
+.page.active { display:block; animation:fadeIn 0.4s ease; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+
+/* HERO */
+.hero {
+padding:80px 24px 60px;
+text-align:center;
+background: linear-gradient(180deg, rgba(0,229,160,0.05) 0%, transparent 60%);
+}
+.hero-badge {
+display:inline-flex; align-items:center; gap:8px;
+background:rgba(0,229,160,0.1); border:1px solid rgba(0,229,160,0.2);
+padding:6px 16px; border-radius:50px; font-size:13px; color:var(–accent);
+margin-bottom:28px;
+}
+.hero-badge::before { content:‘●’; font-size:8px; animation:pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.hero h1 {
+font-family:var(–font-head); font-size:clamp(36px,8vw,64px); font-weight:800;
+line-height:1.1; margin-bottom:20px;
+background:linear-gradient(135deg, #fff 0%, var(–accent) 50%, var(–accent2) 100%);
+-webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.hero p { font-size:17px; color:var(–muted); max-width:480px; margin:0 auto 36px; line-height:1.6; }
+
+/* SEARCH BOX */
+.search-box {
+background:var(–card); border:1px solid var(–card-border);
+border-radius:20px; padding:6px 6px 6px 20px;
+display:flex; align-items:center; gap:10px;
+max-width:500px; margin:0 auto 60px;
+transition:border-color 0.2s;
+}
+.search-box:focus-within { border-color:var(–accent); }
+.search-box input {
+flex:1; background:none; border:none; outline:none;
+color:var(–text); font-family:var(–font-body); font-size:15px;
+}
+.search-box input::placeholder { color:var(–muted); }
+
+/* CATEGORIES */
+.section-title { font-family:var(–font-head); font-size:22px; font-weight:700; margin-bottom:20px; }
+.categories-grid {
+display:grid; grid-template-columns:repeat(4,1fr); gap:10px;
+padding:0 24px; max-width:600px; margin:0 auto 48px;
+}
+.cat-card {
+background:var(–card); border:1px solid var(–card-border);
+border-radius:14px; padding:16px 10px; text-align:center;
+cursor:pointer; transition:all 0.25s;
+}
+.cat-card:hover { border-color:var(–accent); background:rgba(0,229,160,0.06); transform:translateY(-3px); }
+.cat-card .icon { font-size:26px; margin-bottom:8px; }
+.cat-card .name { font-size:12px; color:var(–muted); }
+
+/* LISTINGS */
+.listings-section { padding:0 20px 40px; }
+.business-grid { display:flex; flex-direction:column; gap:14px; }
+.business-card {
+background:var(–card); border:1px solid var(–card-border);
+border-radius:var(–radius); padding:18px;
+cursor:pointer; transition:all 0.25s;
+display:flex; gap:14px; align-items:flex-start;
+}
+.business-card:hover { border-color:rgba(0,229,160,0.3); transform:translateX(4px); }
+.biz-avatar {
+width:56px; height:56px; border-radius:14px;
+background:linear-gradient(135deg, var(–accent), var(–accent2));
+display:flex; align-items:center; justify-content:center;
+font-size:22px; flex-shrink:0;
+}
+.biz-info { flex:1; }
+.biz-name { font-family:var(–font-head); font-weight:700; font-size:16px; margin-bottom:4px; }
+.biz-meta { font-size:13px; color:var(–muted); margin-bottom:8px; }
+.biz-tags { display:flex; gap:6px; flex-wrap:wrap; }
+.tag {
+background:rgba(0,229,160,0.08); border:1px solid rgba(0,229,160,0.15);
+color:var(–accent); font-size:11px; padding:3px 10px; border-radius:50px;
+}
+.biz-rating { text-align:right; }
+.stars { color:#ffd700; font-size:13px; }
+.rating-num { font-size:13px; color:var(–muted); }
+
+/* GLASS CARD */
+.glass-card {
+background:rgba(255,255,255,0.04);
+border:1px solid rgba(255,255,255,0.08);
+border-radius:20px; padding:24px;
+backdrop-filter:blur(10px);
+}
+
+/* MODAL */
+.modal-overlay {
+display:none; position:fixed; inset:0; z-index:200;
+background:rgba(0,0,0,0.7); backdrop-filter:blur(8px);
+align-items:flex-end; justify-content:center;
+}
+.modal-overlay.active { display:flex; }
+.modal {
+background:var(–bg2); border:1px solid var(–card-border);
+border-radius:24px 24px 0 0; padding:28px 24px;
+width:100%; max-width:520px;
+animation:slideUp 0.35s cubic-bezier(0.34,1.56,0.64,1);
+max-height:90vh; overflow-y:auto;
+}
+@keyframes slideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }
+.modal-handle { width:40px; height:4px; background:var(–card-border); border-radius:4px; margin:0 auto 20px; }
+.modal-title { font-family:var(–font-head); font-size:22px; font-weight:700; margin-bottom:20px; }
+
+/* FORMS */
+.form-group { margin-bottom:16px; }
+.form-label { font-size:13px; color:var(–muted); margin-bottom:6px; display:block; }
+.form-input {
+width:100%; background:var(–card); border:1px solid var(–card-border);
+border-radius:12px; padding:12px 16px; color:var(–text);
+font-family:var(–font-body); font-size:15px; outline:none; transition:border-color 0.2s;
+}
+.form-input:focus { border-color:var(–accent); }
+.form-input::placeholder { color:var(–muted); }
+select.form-input { cursor:pointer; }
+textarea.form-input { resize:vertical; min-height:80px; }
+
+/* TIME SLOTS */
+.time-slots { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px; }
+.time-slot {
+background:var(–card); border:1px solid var(–card-border);
+border-radius:10px; padding:10px; text-align:center;
+cursor:pointer; transition:all 0.2s; font-size:14px;
+}
+.time-slot:hover { border-color:var(–accent); }
+.time-slot.selected { background:rgba(0,229,160,0.15); border-color:var(–accent); color:var(–accent); font-weight:600; }
+.time-slot.disabled { opacity:0.3; cursor:not-allowed; }
+
+/* TABS */
+.tabs { display:flex; gap:4px; background:var(–card); border-radius:12px; padding:4px; margin-bottom:20px; }
+.tab-btn {
+flex:1; padding:10px; border:none; background:transparent;
+color:var(–muted); font-family:var(–font-body); font-size:14px;
+border-radius:10px; cursor:pointer; transition:all 0.2s;
+}
+.tab-btn.active { background:var(–accent); color:#000; font-weight:600; }
+
+/* DASHBOARD STATS */
+.stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:24px; }
+.stat-card {
+background:var(–card); border:1px solid var(–card-border);
+border-radius:var(–radius); padding:18px;
+}
+.stat-num { font-family:var(–font-head); font-size:32px; font-weight:800; color:var(–accent); }
+.stat-label { font-size:13px; color:var(–muted); margin-top:4px; }
+
+/* APPOINTMENT CARDS */
+.appt-card {
+background:var(–card); border:1px solid var(–card-border);
+border-radius:14px; padding:16px; margin-bottom:12px;
+}
+.appt-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
+.appt-name { font-weight:600; font-size:15px; }
+.appt-time { font-size:13px; color:var(–muted); margin-top:2px; }
+.status-badge {
+padding:4px 12px; border-radius:50px; font-size:12px; font-weight:600;
+}
+.status-beklemede { background:rgba(255,200,0,0.15); color:#ffc800; }
+.status-onaylandi { background:rgba(0,229,160,0.15); color:var(–accent); }
+.status-reddedildi { background:rgba(255,107,107,0.15); color:var(–accent3); }
+.appt-actions { display:flex; gap:8px; margin-top:12px; }
+
+/* BOTTOM NAV */
+.bottom-nav {
+position:fixed; bottom:0; left:0; right:0; z-index:100;
+background:rgba(8,12,20,0.95); backdrop-filter:blur(20px);
+border-top:1px solid var(–card-border);
+padding:10px 0 20px;
+display:none; justify-content:space-around;
+}
+.bottom-nav.visible { display:flex; }
+.nav-item {
+display:flex; flex-direction:column; align-items:center; gap:4px;
+padding:6px 16px; border-radius:12px; cursor:pointer;
+color:var(–muted); font-size:11px; transition:color 0.2s; border:none; background:none;
+}
+.nav-item .icon { font-size:20px; }
+.nav-item.active { color:var(–accent); }
+
+/* PROFILE */
+.profile-header {
+text-align:center; padding:30px 24px 20px;
+}
+.avatar-circle {
+width:80px; height:80px; border-radius:50%;
+background:linear-gradient(135deg, var(–accent), var(–accent2));
+display:flex; align-items:center; justify-content:center;
+font-size:32px; margin:0 auto 16px;
+box-shadow:0 0 30px rgba(0,229,160,0.3);
+}
+
+/* ADMIN */
+.admin-table { width:100%; border-collapse:collapse; }
+.admin-table th {
+text-align:left; padding:10px 14px; font-size:12px;
+color:var(–muted); border-bottom:1px solid var(–card-border);
+font-family:var(–font-head); font-weight:600; text-transform:uppercase; letter-spacing:0.5px;
+}
+.admin-table td { padding:12px 14px; font-size:14px; border-bottom:1px solid rgba(255,255,255,0.04); }
+.admin-table tr:hover td { background:rgba(255,255,255,0.02); }
+
+/* TOAST */
+.toast {
+position:fixed; bottom:90px; left:50%; transform:translateX(-50%) translateY(20px);
+background:var(–accent); color:#000; padding:12px 24px; border-radius:50px;
+font-weight:600; font-size:14px; z-index:999; opacity:0; transition:all 0.3s;
+white-space:nowrap;
+}
+.toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+.divider { height:1px; background:var(–card-border); margin:20px 0; }
+.text-center { text-align:center; }
+.text-muted { color:var(–muted); font-size:14px; }
+.mt-12 { margin-top:12px; }
+.mt-20 { margin-top:20px; }
+.flex { display:flex; }
+.gap-8 { gap:8px; }
+.items-center { align-items:center; }
+.justify-between { justify-content:space-between; }
+.w-full { width:100%; }
+.empty-state { text-align:center; padding:48px 24px; color:var(–muted); }
+.empty-state .emoji { font-size:48px; margin-bottom:16px; }
+
+/* REGISTER TYPE */
+.reg-type { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:20px; }
+.reg-type-card {
+border:2px solid var(–card-border); border-radius:14px; padding:16px;
+text-align:center; cursor:pointer; transition:all 0.2s;
+}
+.reg-type-card:hover, .reg-type-card.selected { border-color:var(–accent); background:rgba(0,229,160,0.06); }
+.reg-type-card .icon { font-size:28px; margin-bottom:8px; }
+.reg-type-card .label { font-size:14px; font-weight:600; }
+.reg-type-card .sub { font-size:12px; color:var(–muted); margin-top:4px; }
+
+/* CALENDAR */
+.mini-calendar { background:var(–card); border:1px solid var(–card-border); border-radius:14px; padding:16px; margin-bottom:16px; }
+.cal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+.cal-days { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; }
+.cal-day-label { font-size:11px; color:var(–muted); padding:4px 0; }
+.cal-day {
+padding:8px 4px; border-radius:8px; font-size:13px;
+cursor:pointer; transition:all 0.15s;
+}
+.cal-day:hover { background:rgba(0,229,160,0.1); }
+.cal-day.selected { background:var(–accent); color:#000; font-weight:700; }
+.cal-day.today { border:1px solid var(–accent); color:var(–accent); }
+.cal-day.has-appt { position:relative; }
+.cal-day.has-appt::after { content:‘●’; position:absolute; bottom:1px; left:50%; transform:translateX(-50%); font-size:6px; color:var(–accent); }
+.cal-day.other-month { opacity:0.3; }
+</style>
+
+</head>
+<body>
+
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+
+<!-- NAVBAR -->
+
+<nav>
+  <div class="logo">randevu<span>m</span></div>
+  <div class="nav-actions" id="navActions">
+    <button class="btn btn-ghost" onclick="showModal('loginModal')">Giriş</button>
+    <button class="btn btn-primary" onclick="showModal('registerModal')">Kayıt Ol</button>
+  </div>
+</nav>
+
+<!-- TOAST -->
+
+<div class="toast" id="toast"></div>
+
+<!-- =================== PAGE: HOME =================== -->
+
+<div class="page active" id="homePage">
+  <div class="hero">
+    <div class="hero-badge">🇹🇷 Türkiye'nin #1 Randevu Platformu</div>
+    <h1>Her Randevu,<br>Tek Platformda</h1>
+    <p>Kuaförden doktora, avukattan otomotive — tüm sektörlerde online randevu.</p>
+    <div class="search-box">
+      <span>🔍</span>
+      <input type="text" placeholder="İşletme veya hizmet ara..." id="searchInput" oninput="filterBusinesses()">
+      <button class="btn btn-primary btn-sm" onclick="filterBusinesses()">Ara</button>
+    </div>
+  </div>
+
+  <div style="padding:0 20px; margin-bottom:32px;">
+    <div class="section-title">Kategoriler</div>
+    <div class="categories-grid">
+      <div class="cat-card" onclick="filterByCategory('Kuaför')"><div class="icon">✂️</div><div class="name">Kuaför</div></div>
+      <div class="cat-card" onclick="filterByCategory('Güzellik')"><div class="icon">💅</div><div class="name">Güzellik</div></div>
+      <div class="cat-card" onclick="filterByCategory('Diş')"><div class="icon">🦷</div><div class="name">Diş</div></div>
+      <div class="cat-card" onclick="filterByCategory('Psikolog')"><div class="icon">🧠</div><div class="name">Psikolog</div></div>
+      <div class="cat-card" onclick="filterByCategory('Avukat')"><div class="icon">⚖️</div><div class="name">Avukat</div></div>
+      <div class="cat-card" onclick="filterByCategory('Veteriner')"><div class="icon">🐾</div><div class="name">Veteriner</div></div>
+      <div class="cat-card" onclick="filterByCategory('Spor')"><div class="icon">💪</div><div class="name">Spor</div></div>
+      <div class="cat-card" onclick="filterByCategory('')"><div class="icon">✨</div><div class="name">Tümü</div></div>
+    </div>
+  </div>
+
+  <div class="listings-section">
+    <div class="section-title">İşletmeler</div>
+    <div class="business-grid" id="businessGrid">
+      <div class="empty-state"><div class="emoji">🏪</div><p>İşletmeler yükleniyor...</p></div>
+    </div>
+  </div>
+  <div style="height:80px;"></div>
+</div>
+
+<!-- =================== PAGE: BUSINESS DETAIL =================== -->
+
+<div class="page" id="detailPage">
+  <div style="padding:20px 20px 0;">
+    <button class="btn btn-ghost btn-sm" onclick="showPage('homePage')">← Geri</button>
+  </div>
+  <div id="detailContent" style="padding:16px 20px;"></div>
+  <div style="height:80px;"></div>
+</div>
+
+<!-- =================== PAGE: PROFILE =================== -->
+
+<div class="page" id="profilePage">
+  <div class="profile-header">
+    <div class="avatar-circle" id="profileAvatar">👤</div>
+    <div style="font-family:var(--font-head);font-size:22px;font-weight:700;" id="profileName">Misafir</div>
+    <div style="color:var(--muted);font-size:14px;margin-top:4px;" id="profileEmail"></div>
+  </div>
+  <div style="padding:0 20px;">
+    <div class="section-title">Randevularım</div>
+    <div id="myAppointments"><div class="empty-state"><div class="emoji">📅</div><p>Henüz randevunuz yok</p></div></div>
+  </div>
+  <div style="height:80px;"></div>
+</div>
+
+<!-- =================== PAGE: BUSINESS PANEL =================== -->
+
+<div class="page" id="bizPage">
+  <div style="padding:20px;">
+    <div style="font-family:var(--font-head);font-size:24px;font-weight:800;margin-bottom:20px;">İşletme Paneli</div>
+    <div class="stats-grid" id="bizStats"></div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('randevular')">Randevular</button>
+      <button class="tab-btn" onclick="switchTab('takvim')">Takvim</button>
+      <button class="tab-btn" onclick="switchTab('hizmetler')">Hizmetler</button>
+    </div>
+    <div id="bizTabContent"></div>
+  </div>
+  <div style="height:80px;"></div>
+</div>
+
+<!-- =================== PAGE: ADMIN =================== -->
+
+<div class="page" id="adminPage">
+  <div style="padding:20px;">
+    <div style="font-family:var(--font-head);font-size:24px;font-weight:800;margin-bottom:20px;">⚙️ Admin Paneli</div>
+    <div class="stats-grid" id="adminStats"></div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchAdminTab('isletmeler')">İşletmeler</button>
+      <button class="tab-btn" onclick="switchAdminTab('kullanicilar')">Kullanıcılar</button>
+      <button class="tab-btn" onclick="switchAdminTab('randevular')">Randevular</button>
+    </div>
+    <div id="adminTabContent"></div>
+  </div>
+  <div style="height:80px;"></div>
+</div>
+
+<!-- =================== BOTTOM NAV =================== -->
+
+<div class="bottom-nav" id="bottomNav">
+  <button class="nav-item active" id="navHome" onclick="switchNav('home')"><span class="icon">🏠</span>Ana Sayfa</button>
+  <button class="nav-item" id="navProfile" onclick="switchNav('profile')"><span class="icon">👤</span>Profil</button>
+  <button class="nav-item" id="navBiz" onclick="switchNav('biz')" style="display:none"><span class="icon">🏪</span>Panelim</button>
+  <button class="nav-item" id="navAdmin" onclick="switchNav('admin')" style="display:none"><span class="icon">⚙️</span>Admin</button>
+</div>
+
+<!-- =================== MODAL: LOGIN =================== -->
+
+<div class="modal-overlay" id="loginModal" onclick="closeModalOutside(event,'loginModal')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Giriş Yap</div>
+    <div class="form-group">
+      <label class="form-label">E-posta</label>
+      <input class="form-input" type="email" id="loginEmail" placeholder="ornek@mail.com">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Şifre</label>
+      <input class="form-input" type="password" id="loginPassword" placeholder="••••••••">
+    </div>
+    <button class="btn btn-primary w-full mt-12" onclick="login()" style="width:100%;padding:14px;">Giriş Yap</button>
+    <div class="divider"></div>
+    <div class="text-center text-muted">Hesabın yok mu? <span style="color:var(--accent);cursor:pointer;" onclick="closeModal('loginModal');showModal('registerModal')">Kayıt Ol</span></div>
+  </div>
+</div>
+
+<!-- =================== MODAL: REGISTER =================== -->
+
+<div class="modal-overlay" id="registerModal" onclick="closeModalOutside(event,'registerModal')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Kayıt Ol</div>
+    <div class="reg-type" id="regType">
+      <div class="reg-type-card selected" onclick="selectRegType('musteri',this)">
+        <div class="icon">👤</div>
+        <div class="label">Müşteri</div>
+        <div class="sub">Randevu almak için</div>
+      </div>
+      <div class="reg-type-card" onclick="selectRegType('isletme',this)">
+        <div class="icon">🏪</div>
+        <div class="label">İşletme</div>
+        <div class="sub">İşletmemi eklemek için</div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Ad Soyad</label>
+      <input class="form-input" id="regName" placeholder="Adınız Soyadınız">
+    </div>
+    <div class="form-group">
+      <label class="form-label">E-posta</label>
+      <input class="form-input" type="email" id="regEmail" placeholder="ornek@mail.com">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Telefon</label>
+      <input class="form-input" type="tel" id="regPhone" placeholder="0555 555 55 55">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Şifre</label>
+      <input class="form-input" type="password" id="regPassword" placeholder="En az 6 karakter">
+    </div>
+    <div id="bizRegFields" style="display:none;">
+      <div class="form-group">
+        <label class="form-label">İşletme Adı</label>
+        <input class="form-input" id="regBizName" placeholder="İşletmenizin adı">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Kategori</label>
+        <select class="form-input" id="regBizCat">
+          <option>Kuaför</option><option>Güzellik</option><option>Diş</option>
+          <option>Psikolog</option><option>Avukat</option><option>Muhasebeci</option>
+          <option>Veteriner</option><option>Oto Servis</option><option>Özel Ders</option>
+          <option>Spor Salonu</option><option>Masaj & SPA</option><option>Fotoğrafçı</option>
+          <option>Diğer</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Şehir</label>
+        <input class="form-input" id="regBizCity" placeholder="İstanbul">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Adres</label>
+        <input class="form-input" id="regBizAddr" placeholder="Mahalle, Cadde, No">
+      </div>
+    </div>
+    <button class="btn btn-primary w-full mt-12" onclick="register()" style="width:100%;padding:14px;">Kayıt Ol</button>
+  </div>
+</div>
+
+<!-- =================== MODAL: BOOKING =================== -->
+
+<div class="modal-overlay" id="bookingModal" onclick="closeModalOutside(event,'bookingModal')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Randevu Al</div>
+    <div id="bookingBizName" style="color:var(--accent);font-weight:600;margin-bottom:16px;"></div>
+    <div class="form-group">
+      <label class="form-label">Hizmet Seç</label>
+      <select class="form-input" id="bookingService" onchange="loadTimeSlots()"></select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Tarih</label>
+      <input class="form-input" type="date" id="bookingDate" onchange="loadTimeSlots()">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Saat Seç</label>
+      <div class="time-slots" id="timeSlots">
+        <div style="color:var(--muted);font-size:13px;grid-column:span 3;">Önce hizmet ve tarih seçin</div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Notunuz (opsiyonel)</label>
+      <textarea class="form-input" id="bookingNote" placeholder="Özel isteğiniz varsa belirtin..."></textarea>
+    </div>
+    <button class="btn btn-primary w-full mt-12" onclick="confirmBooking()" style="width:100%;padding:14px;">Randevu Onayla</button>
+  </div>
+</div>
+
+<!-- =================== MODAL: ADD SERVICE =================== -->
+
+<div class="modal-overlay" id="addServiceModal" onclick="closeModalOutside(event,'addServiceModal')">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Hizmet Ekle</div>
+    <div class="form-group">
+      <label class="form-label">Hizmet Adı</label>
+      <input class="form-input" id="svcName" placeholder="Saç Kesimi">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Süre (dakika)</label>
+      <input class="form-input" type="number" id="svcDuration" placeholder="30">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Fiyat (₺)</label>
+      <input class="form-input" type="number" id="svcPrice" placeholder="150">
+    </div>
+    <button class="btn btn-primary w-full mt-12" onclick="addService()" style="width:100%;padding:14px;">Ekle</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// SUPABASE
+// ============================================================
+const SUPABASE_URL = 'https://iwjmuqayoryxmpkjyqia.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_gxld_bRz8Tjk0mzQFr4uqw_NkQ_c_PC';
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ============================================================
+// STATE
+// ============================================================
+let currentUser = null;
+let currentProfile = null;
+let currentBizId = null;
+let selectedTime = null;
+let selectedBookingBiz = null;
+let regRole = 'musteri';
+let businesses = [];
+let currentAdminTab = 'isletmeler';
+let currentBizTab = 'randevular';
+
+// ============================================================
+// INIT
+// ============================================================
+window.addEventListener('DOMContentLoaded', async () => {
+  const { data: { session } } = await db.auth.getSession();
+  if (session) await handleUserSession(session.user);
+  await loadBusinesses();
+  setMinDate();
+});
+
+db.auth.onAuthStateChange(async (event, session) => {
+  if (event === 'SIGNED_IN' && session) {
+    await handleUserSession(session.user);
+  } else if (event === 'SIGNED_OUT') {
+    currentUser = null; currentProfile = null; currentBizId = null;
+    updateNavbar();
+  }
+});
+
+async function handleUserSession(user) {
+  currentUser = user;
+  // Get or create profile
+  let { data: profile } = await db.from('profiles').select('*').eq('id', user.id).single();
+  if (!profile) {
+    await db.from('profiles').insert({ id: user.id, ad: user.user_metadata?.ad || '', telefon: user.user_metadata?.telefon || '', rol: user.user_metadata?.rol || 'musteri' });
+    ({ data: profile } = await db.from('profiles').select('*').eq('id', user.id).single());
+  }
+  currentProfile = profile;
+  // If business owner, get biz id
+  if (profile?.rol === 'isletme') {
+    const { data: biz } = await db.from('isletmeler').select('id').eq('sahip_id', user.id).single();
+    if (biz) currentBizId = biz.id;
+  }
+  updateNavbar();
+}
+
+function updateNavbar() {
+  const navActions = document.getElementById('navActions');
+  const bottomNav = document.getElementById('bottomNav');
+  const navBiz = document.getElementById('navBiz');
+  const navAdmin = document.getElementById('navAdmin');
+
+  if (currentUser) {
+    navActions.innerHTML = `<span style="color:var(--muted);font-size:14px;">${currentProfile?.ad || currentUser.email}</span> <button class="btn btn-ghost btn-sm" onclick="logout()">Çıkış</button>`;
+    bottomNav.classList.add('visible');
+    if (currentProfile?.rol === 'isletme') navBiz.style.display = 'flex';
+    if (currentProfile?.rol === 'admin') navAdmin.style.display = 'flex';
+  } else {
+    navActions.innerHTML = `<button class="btn btn-ghost" onclick="showModal('loginModal')">Giriş</button><button class="btn btn-primary" onclick="showModal('registerModal')">Kayıt Ol</button>`;
+    bottomNav.classList.remove('visible');
+    navBiz.style.display = 'none';
+    navAdmin.style.display = 'none';
+  }
+}
+
+// ============================================================
+// AUTH
+// ============================================================
+async function login() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const pass = document.getElementById('loginPassword').value;
+  if (!email || !pass) return showToast('Bilgileri doldurun');
+  const { error } = await db.auth.signInWithPassword({ email, password: pass });
+  if (error) return showToast('Hata: ' + error.message);
+  closeModal('loginModal');
+  showToast('✅ Giriş yapıldı!');
+}
+
+async function register() {
+  const name = document.getElementById('regName').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const phone = document.getElementById('regPhone').value.trim();
+  const pass = document.getElementById('regPassword').value;
+  if (!name || !email || !pass) return showToast('Bilgileri doldurun');
+
+  const { data, error } = await db.auth.signUp({
+    email, password: pass,
+    options: { data: { ad: name, telefon: phone, rol: regRole } }
+  });
+  if (error) return showToast('Hata: ' + error.message);
+
+  // If business, create listing
+  if (regRole === 'isletme' && data.user) {
+    const bizName = document.getElementById('regBizName').value.trim();
+    const cat = document.getElementById('regBizCat').value;
+    const city = document.getElementById('regBizCity').value.trim();
+    const addr = document.getElementById('regBizAddr').value.trim();
+    if (bizName) {
+      await db.from('isletmeler').insert({ sahip_id: data.user.id, isim: bizName, kategori: cat, sehir: city, adres: addr });
+    }
+  }
+  closeModal('registerModal');
+  showToast('✅ Kayıt başarılı! Giriş yapabilirsiniz.');
+  showModal('loginModal');
+}
+
+async function logout() {
+  await db.auth.signOut();
+  switchNav('home');
+  showToast('Çıkış yapıldı');
+}
+
+function selectRegType(role, el) {
+  regRole = role;
+  document.querySelectorAll('.reg-type-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('bizRegFields').style.display = role === 'isletme' ? 'block' : 'none';
+}
+
+// ============================================================
+// BUSINESSES
+// ============================================================
+async function loadBusinesses() {
+  const { data } = await db.from('isletmeler').select('*').eq('aktif', true);
+  businesses = data || [];
+  renderBusinesses(businesses);
+}
+
+function renderBusinesses(list) {
+  const grid = document.getElementById('businessGrid');
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty-state"><div class="emoji">🏪</div><p>Henüz işletme yok</p></div>';
+    return;
+  }
+  const emojis = { 'Kuaför':'✂️','Güzellik':'💅','Diş':'🦷','Psikolog':'🧠','Avukat':'⚖️','Veteriner':'🐾','Spor Salonu':'💪','Masaj & SPA':'🧖','Fotoğrafçı':'📷','Oto Servis':'🔧','Özel Ders':'📚','Muhasebeci':'📊' };
+  grid.innerHTML = list.map(b => `
+    <div class="business-card" onclick="openBusiness('${b.id}')">
+      <div class="biz-avatar">${emojis[b.kategori] || '🏪'}</div>
+      <div class="biz-info">
+        <div class="biz-name">${b.isim}</div>
+        <div class="biz-meta">${b.kategori} · ${b.sehir || 'Türkiye'}</div>
+        <div class="biz-tags"><span class="tag">${b.kategori}</span>${b.sehir ? `<span class="tag">${b.sehir}</span>` : ''}</div>
+      </div>
+      <div class="biz-rating"><div class="stars">★★★★★</div><div class="rating-num">Yeni</div></div>
+    </div>
+  `).join('');
+}
+
+function filterBusinesses() {
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  renderBusinesses(businesses.filter(b => b.isim?.toLowerCase().includes(q) || b.kategori?.toLowerCase().includes(q) || b.sehir?.toLowerCase().includes(q)));
+}
+
+function filterByCategory(cat) {
+  if (!cat) return renderBusinesses(businesses);
+  renderBusinesses(businesses.filter(b => b.kategori === cat));
+}
+
+async function openBusiness(bizId) {
+  const biz = businesses.find(b => b.id === bizId);
+  if (!biz) return;
+  selectedBookingBiz = biz;
+
+  const { data: services } = await db.from('hizmetler').select('*').eq('isletme_id', bizId).eq('aktif', true);
+  const { data: reviews } = await db.from('yorumlar').select('*').eq('isletme_id', bizId);
+  const emojis = { 'Kuaför':'✂️','Güzellik':'💅','Diş':'🦷','Psikolog':'🧠','Avukat':'⚖️','Veteriner':'🐾','Spor Salonu':'💪' };
+
+  document.getElementById('detailContent').innerHTML = `
+    <div style="display:flex;gap:14px;align-items:flex-start;margin-bottom:20px;">
+      <div class="biz-avatar" style="width:70px;height:70px;font-size:28px;">${emojis[biz.kategori] || '🏪'}</div>
+      <div>
+        <div style="font-family:var(--font-head);font-size:24px;font-weight:800;">${biz.isim}</div>
+        <div style="color:var(--muted);font-size:14px;margin-top:4px;">${biz.kategori} · ${biz.sehir || ''}</div>
+        ${biz.adres ? `<div style="color:var(--muted);font-size:13px;margin-top:2px;">📍 ${biz.adres}</div>` : ''}
+      </div>
+    </div>
+    ${biz.aciklama ? `<p style="color:var(--muted);margin-bottom:20px;line-height:1.6;">${biz.aciklama}</p>` : ''}
+    <div class="section-title">Hizmetler</div>
+    ${services?.length ? services.map(s => `
+      <div class="appt-card" style="display:flex;justify-content:space-between;align-items:center;">
+        <div><div style="font-weight:600;">${s.isim}</div><div style="color:var(--muted);font-size:13px;">⏱ ${s.sure_dk} dk</div></div>
+        <div style="text-align:right;"><div style="color:var(--accent);font-weight:700;">${s.fiyat ? s.fiyat+'₺' : 'Fiyat sor'}</div></div>
+      </div>
+    `).join('') : '<div class="text-muted">Henüz hizmet eklenmemiş</div>'}
+    <button class="btn btn-primary mt-20" style="width:100%;padding:14px;" onclick="openBooking('${bizId}')">📅 Randevu Al</button>
+    <div class="divider"></div>
+    <div class="section-title">Yorumlar</div>
+    ${reviews?.length ? reviews.map(r => `
+      <div class="appt-card"><div class="stars">${'★'.repeat(r.puan)}${'☆'.repeat(5-r.puan)}</div><div style="margin-top:6px;font-size:14px;">${r.yorum}</div></div>
+    `).join('') : '<div class="text-muted">Henüz yorum yok</div>'}
+  `;
+  showPage('detailPage');
+}
+
+// ============================================================
+// BOOKING
+// ============================================================
+async function openBooking(bizId) {
+  if (!currentUser) { showModal('loginModal'); return showToast('Önce giriş yapın'); }
+  const biz = businesses.find(b => b.id === bizId);
+  document.getElementById('bookingBizName').textContent = biz?.isim || '';
+  const { data: services } = await db.from('hizmetler').select('*').eq('isletme_id', bizId).eq('aktif', true);
+  const sel = document.getElementById('bookingService');
+  sel.innerHTML = services?.map(s => `<option value="${s.id}" data-dur="${s.sure_dk}">${s.isim} — ${s.fiyat || '?'}₺ (${s.sure_dk}dk)</option>`).join('') || '<option>Hizmet yok</option>';
+  selectedTime = null;
+  document.getElementById('timeSlots').innerHTML = '<div style="color:var(--muted);font-size:13px;grid-column:span 3;">Önce tarih seçin</div>';
+  closeModal('bookingModal');
+  showModal('bookingModal');
+}
+
+function setMinDate() {
+  const d = document.getElementById('bookingDate');
+  if (d) d.min = new Date().toISOString().split('T')[0];
+}
+
+async function loadTimeSlots() {
+  const date = document.getElementById('bookingDate').value;
+  if (!date || !selectedBookingBiz) return;
+  const svcEl = document.getElementById('bookingService');
+  const dur = parseInt(svcEl.selectedOptions[0]?.dataset.dur || 60);
+
+  // Get existing appointments for that day
+  const { data: existing } = await db.from('randevular')
+    .select('saat').eq('isletme_id', selectedBookingBiz.id)
+    .eq('tarih', date).neq('durum', 'reddedildi');
+
+  const taken = (existing || []).map(a => a.saat);
+  const slots = [];
+  const start = 9 * 60, end = 19 * 60;
+  for (let m = start; m + dur <= end; m += dur) {
+    const h = String(Math.floor(m/60)).padStart(2,'0');
+    const min = String(m%60).padStart(2,'0');
+    slots.push(`${h}:${min}`);
+  }
+
+  document.getElementById('timeSlots').innerHTML = slots.map(s => `
+    <div class="time-slot ${taken.includes(s)?'disabled':''}" onclick="${taken.includes(s)?'':'selectTime(this,\''+s+'\')'}">
+      ${s}
+    </div>
+  `).join('');
+  selectedTime = null;
+}
+
+function selectTime(el, time) {
+  document.querySelectorAll('.time-slot').forEach(s => s.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedTime = time;
+}
+
+async function confirmBooking() {
+  if (!selectedTime) return showToast('Lütfen saat seçin');
+  const date = document.getElementById('bookingDate').value;
+  const svcId = document.getElementById('bookingService').value;
+  const note = document.getElementById('bookingNote').value;
+  if (!date) return showToast('Tarih seçin');
+
+  const { error } = await db.from('randevular').insert({
+    isletme_id: selectedBookingBiz.id,
+    musteri_id: currentUser.id,
+    hizmet_id: svcId,
+    tarih: date,
+    saat: selectedTime,
+    notlar: note,
+    durum: 'beklemede'
+  });
+
+  if (error) return showToast('Hata: ' + error.message);
+  closeModal('bookingModal');
+  showToast('✅ Randevu talebiniz gönderildi!');
+}
+
+// ============================================================
+// PROFILE PAGE
+// ============================================================
+async function loadProfile() {
+  if (!currentUser) return;
+  document.getElementById('profileName').textContent = currentProfile?.ad || currentUser.email;
+  document.getElementById('profileEmail').textContent = currentUser.email;
+  document.getElementById('profileAvatar').textContent = (currentProfile?.ad || 'M')[0].toUpperCase();
+
+  const { data: appts } = await db.from('randevular')
+    .select('*, isletmeler(isim), hizmetler(isim)')
+    .eq('musteri_id', currentUser.id)
+    .order('tarih', { ascending: false });
+
+  const el = document.getElementById('myAppointments');
+  if (!appts?.length) {
+    el.innerHTML = '<div class="empty-state"><div class="emoji">📅</div><p>Henüz randevunuz yok</p></div>';
+    return;
+  }
+  el.innerHTML = appts.map(a => `
+    <div class="appt-card">
+      <div class="appt-header">
+        <div><div class="appt-name">${a.isletmeler?.isim || 'İşletme'}</div><div class="appt-time">📅 ${a.tarih} · ⏰ ${a.saat}</div><div class="appt-time">🔧 ${a.hizmetler?.isim || ''}</div></div>
+        <span class="status-badge status-${a.durum}">${a.durum === 'beklemede' ? '⏳ Beklemede' : a.durum === 'onaylandi' ? '✅ Onaylandı' : '❌ Reddedildi'}</span>
+      </div>
+      ${a.notlar ? `<div style="font-size:13px;color:var(--muted);">📝 ${a.notlar}</div>` : ''}
+    </div>
+  `).join('');
+}
+
+// ============================================================
+// BUSINESS PANEL
+// ============================================================
+async function loadBizPanel() {
+  if (!currentBizId) return;
+  // Stats
+  const { data: appts } = await db.from('randevular').select('*').eq('isletme_id', currentBizId);
+  const today = new Date().toISOString().split('T')[0];
+  const todayAppts = appts?.filter(a => a.tarih === today) || [];
+  const pending = appts?.filter(a => a.durum === 'beklemede') || [];
+
+  document.getElementById('bizStats').innerHTML = `
+    <div class="stat-card"><div class="stat-num">${todayAppts.length}</div><div class="stat-label">Bugünkü Randevu</div></div>
+    <div class="stat-card"><div class="stat-num">${pending.length}</div><div class="stat-label">Bekleyen</div></div>
+    <div class="stat-card"><div class="stat-num">${appts?.filter(a=>a.durum==='onaylandi').length||0}</div><div class="stat-label">Onaylanan</div></div>
+    <div class="stat-card"><div class="stat-num">${appts?.length||0}</div><div class="stat-label">Toplam</div></div>
+  `;
+  switchTab('randevular');
+}
+
+async function switchTab(tab) {
+  currentBizTab = tab;
+  document.querySelectorAll('#bizPage .tab-btn').forEach((b,i) => b.classList.toggle('active', ['randevular','takvim','hizmetler'][i]===tab));
+  const el = document.getElementById('bizTabContent');
+
+  if (tab === 'randevular') {
+    const { data: appts } = await db.from('randevular')
+      .select('*, profiles(ad,telefon), hizmetler(isim)')
+      .eq('isletme_id', currentBizId)
+      .order('tarih').order('saat');
+    if (!appts?.length) { el.innerHTML = '<div class="empty-state"><div class="emoji">📭</div><p>Randevu yok</p></div>'; return; }
+    el.innerHTML = appts.map(a => `
+      <div class="appt-card">
+        <div class="appt-header">
+          <div><div class="appt-name">${a.profiles?.ad || 'Müşteri'}</div><div class="appt-time">📅 ${a.tarih} · ⏰ ${a.saat}</div><div class="appt-time">🔧 ${a.hizmetler?.isim||''}</div>${a.profiles?.telefon?`<div class="appt-time">📞 ${a.profiles.telefon}</div>`:''}</div>
+          <span class="status-badge status-${a.durum}">${a.durum==='beklemede'?'⏳':a.durum==='onaylandi'?'✅':'❌'} ${a.durum}</span>
+        </div>
+        ${a.notlar?`<div style="font-size:13px;color:var(--muted);margin-bottom:10px;">📝 ${a.notlar}</div>`:''}
+        ${a.durum==='beklemede'?`<div class="appt-actions"><button class="btn btn-primary btn-sm" onclick="updateAppt('${a.id}','onaylandi')">✅ Onayla</button><button class="btn btn-danger btn-sm" onclick="updateAppt('${a.id}','reddedildi')">❌ Reddet</button></div>`:''}
+      </div>
+    `).join('');
+  }
+
+  if (tab === 'hizmetler') {
+    const { data: services } = await db.from('hizmetler').select('*').eq('isletme_id', currentBizId);
+    el.innerHTML = `
+      <button class="btn btn-primary" style="width:100%;padding:13px;margin-bottom:16px;" onclick="showModal('addServiceModal')">+ Hizmet Ekle</button>
+      ${services?.map(s => `
+        <div class="appt-card" style="display:flex;justify-content:space-between;align-items:center;">
+          <div><div style="font-weight:600;">${s.isim}</div><div style="color:var(--muted);font-size:13px;">⏱ ${s.sure_dk}dk · 💰 ${s.fiyat||'?'}₺</div></div>
+          <button class="btn btn-ghost btn-sm" onclick="deleteService('${s.id}')">Sil</button>
+        </div>
+      `).join('') || '<div class="text-muted">Henüz hizmet yok</div>'}
+    `;
+  }
+
+  if (tab === 'takvim') {
+    const { data: appts } = await db.from('randevular').select('tarih,saat,durum').eq('isletme_id', currentBizId).eq('durum','onaylandi');
+    const apptDates = new Set(appts?.map(a=>a.tarih));
+    el.innerHTML = renderCalendar(apptDates, appts);
+  }
+}
+
+function renderCalendar(apptDates, appts) {
+  const now = new Date();
+  const year = now.getFullYear(), month = now.getMonth();
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  const monthNames = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+  const dayLabels = ['Pt','Sa','Ça','Pe','Cu','Ct','Pz'];
+  const todayStr = now.toISOString().split('T')[0];
+
+  let cells = '';
+  const offset = (firstDay + 6) % 7;
+  for (let i=0; i<offset; i++) cells += '<div class="cal-day other-month"></div>';
+  for (let d=1; d<=daysInMonth; d++) {
+    const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const hasAppt = apptDates?.has(dateStr);
+    const isToday = dateStr === todayStr;
+    cells += `<div class="cal-day ${hasAppt?'has-appt':''} ${isToday?'today':''}">${d}</div>`;
+  }
+
+  return `
+    <div class="mini-calendar">
+      <div class="cal-header">
+        <div style="font-family:var(--font-head);font-weight:700;">${monthNames[month]} ${year}</div>
+      </div>
+      <div class="cal-days">
+        ${dayLabels.map(l=>`<div class="cal-day-label">${l}</div>`).join('')}
+        ${cells}
+      </div>
+    </div>
+    <div class="text-muted" style="font-size:13px;">● = Onaylı randevu olan günler</div>
+  `;
+}
+
+async function updateAppt(id, status) {
+  await db.from('randevular').update({ durum: status }).eq('id', id);
+  showToast(status === 'onaylandi' ? '✅ Randevu onaylandı' : '❌ Randevu reddedildi');
+  switchTab(currentBizTab);
+}
+
+async function addService() {
+  const name = document.getElementById('svcName').value.trim();
+  const dur = parseInt(document.getElementById('svcDuration').value);
+  const price = parseFloat(document.getElementById('svcPrice').value);
+  if (!name || !dur) return showToast('Hizmet adı ve süre gerekli');
+  await db.from('hizmetler').insert({ isletme_id: currentBizId, isim: name, sure_dk: dur, fiyat: price });
+  closeModal('addServiceModal');
+  showToast('✅ Hizmet eklendi');
+  switchTab('hizmetler');
+}
+
+async function deleteService(id) {
+  await db.from('hizmetler').update({ aktif: false }).eq('id', id);
+  showToast('Hizmet kaldırıldı');
+  switchTab('hizmetler');
+}
+
+// ============================================================
+// ADMIN PANEL
+// ============================================================
+async function loadAdminPanel() {
+  const { count: bizCount } = await db.from('isletmeler').select('*', { count:'exact', head:true });
+  const { count: userCount } = await db.from('profiles').select('*', { count:'exact', head:true });
+  const { count: apptCount } = await db.from('randevular').select('*', { count:'exact', head:true });
+  const { count: pendingCount } = await db.from('randevular').select('*', { count:'exact', head:true }).eq('durum','beklemede');
+
+  document.getElementById('adminStats').innerHTML = `
+    <div class="stat-card"><div class="stat-num">${bizCount||0}</div><div class="stat-label">İşletme</div></div>
+    <div class="stat-card"><div class="stat-num">${userCount||0}</div><div class="stat-label">Kullanıcı</div></div>
+    <div class="stat-card"><div class="stat-num">${apptCount||0}</div><div class="stat-label">Toplam Randevu</div></div>
+    <div class="stat-card"><div class="stat-num">${pendingCount||0}</div><div class="stat-label">Bekleyen</div></div>
+  `;
+  switchAdminTab('isletmeler');
+}
+
+async function switchAdminTab(tab) {
+  currentAdminTab = tab;
+  document.querySelectorAll('#adminPage .tab-btn').forEach((b,i) => b.classList.toggle('active', ['isletmeler','kullanicilar','randevular'][i]===tab));
+  const el = document.getElementById('adminTabContent');
+
+  if (tab === 'isletmeler') {
+    const { data } = await db.from('isletmeler').select('*').order('created_at', { ascending: false });
+    el.innerHTML = `<div style="overflow-x:auto;"><table class="admin-table">
+      <tr><th>İşletme</th><th>Kategori</th><th>Şehir</th><th>Durum</th></tr>
+      ${data?.map(b=>`<tr>
+        <td style="font-weight:600;">${b.isim}</td>
+        <td>${b.kategori||'-'}</td>
+        <td>${b.sehir||'-'}</td>
+        <td><button class="btn btn-sm ${b.aktif?'btn-danger':'btn-primary'}" onclick="toggleBiz('${b.id}',${b.aktif})">${b.aktif?'Kapat':'Aç'}</button></td>
+      </tr>`).join('')}
+    </table></div>`;
+  }
+
+  if (tab === 'kullanicilar') {
+    const { data } = await db.from('profiles').select('*').order('created_at', { ascending: false });
+    el.innerHTML = `<div style="overflow-x:auto;"><table class="admin-table">
+      <tr><th>Ad</th><th>Rol</th><th>Telefon</th></tr>
+      ${data?.map(u=>`<tr>
+        <td style="font-weight:600;">${u.ad||'-'}</td>
+        <td><span class="tag">${u.rol||'musteri'}</span></td>
+        <td>${u.telefon||'-'}</td>
+      </tr>`).join('')}
+    </table></div>`;
+  }
+
+  if (tab === 'randevular') {
+    const { data } = await db.from('randevular').select('*, isletmeler(isim), profiles(ad)').order('created_at', { ascending: false }).limit(50);
+    el.innerHTML = `<div style="overflow-x:auto;"><table class="admin-table">
+      <tr><th>Müşteri</th><th>İşletme</th><th>Tarih</th><th>Saat</th><th>Durum</th></tr>
+      ${data?.map(a=>`<tr>
+        <td>${a.profiles?.ad||'-'}</td>
+        <td>${a.isletmeler?.isim||'-'}</td>
+        <td>${a.tarih}</td>
+        <td>${a.saat}</td>
+        <td><span class="status-badge status-${a.durum}">${a.durum}</span></td>
+      </tr>`).join('')}
+    </table></div>`;
+  }
+}
+
+async function toggleBiz(id, aktif) {
+  await db.from('isletmeler').update({ aktif: !aktif }).eq('id', id);
+  showToast(aktif ? 'İşletme kapatıldı' : 'İşletme açıldı');
+  switchAdminTab('isletmeler');
+  await loadBusinesses();
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function switchNav(tab) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const map = { home: 'navHome', profile: 'navProfile', biz: 'navBiz', admin: 'navAdmin' };
+  document.getElementById(map[tab])?.classList.add('active');
+
+  if (tab === 'home') { showPage('homePage'); }
+  if (tab === 'profile') {
+    if (!currentUser) { showModal('loginModal'); return; }
+    showPage('profilePage'); loadProfile();
+  }
+  if (tab === 'biz') {
+    if (!currentBizId) { showToast('İşletme paneliniz yok'); return; }
+    showPage('bizPage'); loadBizPanel();
+  }
+  if (tab === 'admin') {
+    showPage('adminPage'); loadAdminPanel();
+  }
+}
+
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id)?.classList.add('active');
+}
+
+// ============================================================
+// MODALS
+// ============================================================
+function showModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+function closeModalOutside(e, id) { if (e.target.id === id) closeModal(id); }
+
+// ============================================================
+// TOAST
+// ============================================================
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+</script>
+
+</body>
+</html>
